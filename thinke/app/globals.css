@@ -24,3 +24,39 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Pastel Pink Theme Override (Thinke) */
+:root {
+  --background: #fff5f7;
+  --foreground: #3d262f;
+
+  --bg-app: #fff5f7;
+  --bg-surface: #ffffff;
+  --bg-hover: #fff0f3;
+  --border-soft: #f5d5dc;
+
+  --accent-pink: #f4a7b9;
+  --accent-pink-hover: #e3829a;
+  --accent-pink-soft: #fde8ed;
+
+  --text-main: #3d262f;
+  --text-muted: #856874;
+
+  --badge-overdue-bg: #fde2e4;
+  --badge-overdue-text: #c04a5e;
+
+  --badge-tag-bg: #f3ecf8;
+  --badge-tag-text: #6f5a82;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #fff5f7;
+    --foreground: #3d262f;
+  }
+}
+
+html, body {
+  background-color: var(--bg-app) !important;
+  color: var(--text-main) !important;
+}
