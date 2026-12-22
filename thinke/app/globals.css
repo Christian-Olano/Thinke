@@ -60,3 +60,16 @@ html, body {
   background-color: var(--bg-app) !important;
   color: var(--text-main) !important;
 }
+@keyframes thinkePinkGlow {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+.thinke-pink-glow {
+  animation: thinkePinkGlow 3.2s ease-in-out infinite;
+}
