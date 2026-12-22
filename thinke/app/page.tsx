@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Assignment, AssignmentSource } from '@/lib/types';
 
+type Bucket = 'overdue' | 'pending' | 'finished';
+
 function formatDue(iso: string | null) {
   if (!iso) return 'No due date';
   return new Intl.DateTimeFormat('en-PH', {
@@ -11,11 +13,19 @@ function formatDue(iso: string | null) {
   }).format(new Date(iso));
 }
 
-function isOverdue(a: Assignment) {
-  if (!a.due_at || a.status !== 'pending') return false;
-  return new Date(a.due_at).getTime() < Date.now();
+function getBucket(a: Assignment, nowMs: number): Bucket {
+  if (a.status === 'submitted') return 'finished';
+  if (a.due_at && new Date(a.due_at).getTime() < nowMs) return 'overdue';
+  return 'pending';
 }
 
+function normalizeCourse(courseName?: string | null): string {
+  const cleaned = courseName?.trim();
+  return cleaned && cleaned.length > 0 ? cleaned : 'Uncategorized';
+}
+
+function normCode(s:string){return s.toUpperCase().replace(/[^A-Z0-9]+/g,'');}
+function findCourseSuggestion(input:string,existing:string[]){const t=input.trim();if(!t||existing.some(c=>c.toLowerCase()===t.toLowerCase()))return null;const k=normCode(t);if(!k)return null;return existing.find(c=>normCode(c)===k)||existing.find(c=>Math.abs(normCode(c).length-k.length)<=1&&k.length>=4&&(normCode(c).includes(k.slice(0,-1))||k.includes(normCode(c).slice(0,-1))))||null;}
 export default function Home() {
   const [items, setItems] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,6 +34,8 @@ export default function Home() {
   // Quick-add form state
   const [title, setTitle] = useState('');
   const [courseName, setCourseName] = useState('');
+  const [courseSuggestion, setCourseSuggestion] = useState<string | null>(null);
+  const [bypassTypoCheck, setBypassTypoCheck] = useState(false);
   const [url, setUrl] = useState('');
   const [dueLocal, setDueLocal] = useState('');
   const [source, setSource] = useState<AssignmentSource>('manual');
@@ -35,6 +47,26 @@ export default function Home() {
   const [icsText, setIcsText] = useState('');
   const [icsStatus, setIcsStatus] = useState<string | null>(null);
   const [importingIcs, setImportingIcs] = useState(false);
+
+  // Classroom sync state
+  const [syncingClassroom, setSyncingClassroom] = useState(false);
+  const [classroomStatus, setClassroomStatus] = useState<string | null>(null);
+
+  // Folder & bucket view state
+  const [statusFilter, setStatusFilter] = useState<'all' | Bucket>('all');
+  const [selectedCourse, setSelectedCourse] = useState<string>('ALL');
+  const [archivedCourses, setArchivedCourses] = useState<string[]>([]);
+  useEffect(() => { try { const raw = window.localStorage.getItem('thinke.archivedCourses'); if (raw) setArchivedCourses(JSON.parse(raw)); } catch {} }, []);
+  const [showArchived, setShowArchived] = useState(false);
+  const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
+  const [showFinishedInFolders, setShowFinishedInFolders] = useState<Record<string, boolean>>({});
+  const [nowMs, setNowMs] = useState<number>(0);
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   async function loadAssignments() {
     setLoading(true);
@@ -54,9 +86,31 @@ export default function Home() {
     loadAssignments();
   }, []);
 
+  async function handleSyncClassroom() {
+    setSyncingClassroom(true);
+    setClassroomStatus(null);
+    try {
+      const res = await fetch('/api/ingest/classroom', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Classroom sync failed');
+
+      setClassroomStatus(
+        `Synced ${data.syncedAssignments ?? 0} assignment(s) across ${data.syncedCourses ?? 0} course(s).`
+      );
+      await loadAssignments();
+    } catch (err) {
+      setClassroomStatus(
+        err instanceof Error ? err.message : 'Classroom sync failed'
+      );
+    } finally {
+      setSyncingClassroom(false);
+    }
+  }
+
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
+    if (!bypassTypoCheck && courseName.trim()) { const s = findCourseSuggestion(courseName, Array.from(new Set(items.map((a) => (a.course_name ?? '').trim() || 'Uncategorized')))); if (s) { setCourseSuggestion(s); return; } }
     setSubmitting(true);
     setError(null);
 
@@ -78,6 +132,8 @@ export default function Home() {
       setItems((prev) => [data.assignment, ...prev]);
       setTitle('');
       setCourseName('');
+      setCourseSuggestion(null);
+      setBypassTypoCheck(false);
       setUrl('');
       setDueLocal('');
     } catch (err) {
@@ -115,6 +171,11 @@ export default function Home() {
     }
   }
 
+  async function handleDelete(item: Assignment) {
+    const res = await fetch(`/api/assignments?id=${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+    if (res.ok) setItems((prev) => prev.filter((a) => a.id !== item.id));
+  }
+
   async function toggleStatus(item: Assignment) {
     const nextStatus = item.status === 'pending' ? 'submitted' : 'pending';
     const res = await fetch('/api/assignments', {
@@ -130,18 +191,60 @@ export default function Home() {
     }
   }
 
-  const pending = useMemo(
-    () => items.filter((a) => a.status === 'pending'),
-    [items]
-  );
-  const overdueCount = useMemo(
-    () => pending.filter(isOverdue).length,
-    [pending]
-  );
-  const submitted = useMemo(
-    () => items.filter((a) => a.status === 'submitted'),
-    [items]
-  );
+  const folders = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        course: string;
+        overdue: Assignment[];
+        pending: Assignment[];
+        finished: Assignment[];
+      }
+    >();
+
+    for (const item of items) {
+      const course = normalizeCourse(item.course_name);
+      if (!map.has(course)) {
+        map.set(course, { course, overdue: [], pending: [], finished: [] });
+      }
+      const bucket = getBucket(item, nowMs);
+      map.get(course)![bucket].push(item);
+    }
+
+    return Array.from(map.values()).sort((a, b) =>
+      a.course.localeCompare(b.course)
+    );
+  }, [items, nowMs]);
+
+  const totals = useMemo(() => {
+    return folders.reduce(
+      (acc, f) => {
+        acc.overdue += f.overdue.length;
+        acc.pending += f.pending.length;
+        acc.finished += f.finished.length;
+        return acc;
+      },
+      { overdue: 0, pending: 0, finished: 0 }
+    );
+  }, [folders]);
+
+  function toggleArchiveCourse(course: string) { setArchivedCourses((prev) => { const next = prev.includes(course) ? prev.filter((c) => c !== course) : [...prev, course]; try { window.localStorage.setItem('thinke.archivedCourses', JSON.stringify(next)); } catch {} return next; }); }
+  const activeFolders = useMemo(() => folders.filter((f) => !archivedCourses.includes(f.course)), [folders, archivedCourses]);
+  const archivedFolderList = useMemo(() => folders.filter((f) => archivedCourses.includes(f.course)), [folders, archivedCourses]);
+  const visibleFolders = useMemo(() => { const base = showArchived ? archivedFolderList : activeFolders;
+    return selectedCourse === 'ALL' ? base : base.filter((f) => f.course === selectedCourse);
+  }, [folders, selectedCourse]);
+
+  function toggleFolder(course: string) {
+    setOpenFolders((prev) => ({ ...prev, [course]: !(prev[course] ?? true) }));
+  }
+
+  function toggleFinishedBucket(course: string) {
+    setShowFinishedInFolders((prev) => ({
+      ...prev,
+      [course]: !prev[course],
+    }));
+  }
 
   return (
     <main className="min-h-screen bg-[#0d0a1a] text-slate-100 px-6 py-10">
@@ -156,15 +259,32 @@ export default function Home() {
               One queue for Classroom, Teams, and every stray deadline link.
             </p>
           </div>
-          <div className="flex gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1.5 text-violet-200">
-              {pending.length} pending
+              {totals.pending} pending
             </span>
             <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-200">
-              {overdueCount} overdue
+              {totals.overdue} overdue
             </span>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-200">
+              {totals.finished} finished
+            </span>
+            <button
+              type="button"
+              onClick={handleSyncClassroom}
+              disabled={syncingClassroom}
+              className="rounded-full border border-violet-400/40 bg-violet-600/30 px-3.5 py-1.5 font-medium text-white transition hover:bg-violet-600/50 disabled:opacity-50"
+            >
+              {syncingClassroom ? 'Syncing...' : 'Sync Classroom'}
+            </button>
           </div>
         </header>
+
+        {classroomStatus && (
+          <div className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs text-violet-200">
+            {classroomStatus}
+          </div>
+        )}
 
         {/* Quick-Add Form */}
         <form
@@ -185,6 +305,7 @@ export default function Home() {
               <option value="teams">Microsoft Teams</option>
               <option value="ics">ICS Feed</option>
             </select>
+            <button type="button" onClick={() => { setSelectedCourse('ALL'); setShowArchived((v) => !v); }} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-slate-300">{showArchived ? `Active (` + activeFolders.length + `)` : `Archived (` + archivedFolderList.length + `)`}</button>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -196,9 +317,9 @@ export default function Home() {
               className="rounded-xl border border-white/10 bg-[#161229] px-3.5 py-2.5 text-sm placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
             />
             <input
-              placeholder="Course / Subject (optional)"
+              placeholder="Course / Subject code (e.g., GEED 001)"
               value={courseName}
-              onChange={(e) => setCourseName(e.target.value)}
+              onChange={(e) => { setCourseName(e.target.value); setCourseSuggestion(null); setBypassTypoCheck(false); }}
               className="rounded-xl border border-white/10 bg-[#161229] px-3.5 py-2.5 text-sm placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
             />
             <input
@@ -216,7 +337,7 @@ export default function Home() {
             />
           </div>
 
-          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {courseSuggestion && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"><span>Did you mean <strong>{courseSuggestion}</strong> instead of <strong>{courseName.trim()}</strong>?</span><div className="flex gap-2"><button type="button" onClick={() => { setCourseName(courseSuggestion); setCourseSuggestion(null); setBypassTypoCheck(true); }} className="rounded-lg bg-amber-400/20 px-2.5 py-1 font-medium text-amber-100 hover:bg-amber-400/30">Use {courseSuggestion}</button><button type="button" onClick={() => { setCourseSuggestion(null); setBypassTypoCheck(true); }} className="rounded-lg border border-white/15 px-2.5 py-1 text-slate-200 hover:bg-white/10">Keep</button></div></div>)} {error && <p className="text-xs text-rose-400">{error}</p>}
 
           <button
             type="submit"
@@ -273,100 +394,234 @@ export default function Home() {
           </button>
         </form>
 
-        {/* Pending List */}
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Pending Queue
-          </h2>
+        {/* Course Folders & Status Separation */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['all', `All (${items.length})`],
+                  ['pending', `Pending (${totals.pending})`],
+                  ['overdue', `Overdue (${totals.overdue})`],
+                  ['finished', `Finished (${totals.finished})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setStatusFilter(key)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    statusFilter === key
+                      ? 'border-violet-400 bg-violet-600/30 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/20'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={selectedCourse}
+              onChange={(e) => setSelectedCourse(e.target.value)}
+              className="rounded-lg border border-white/10 bg-[#161229] px-3 py-1.5 text-xs text-slate-200"
+            >
+              <option value="ALL">All Course Folders</option>
+              {folders.map((f) => (
+                <option key={f.course} value={f.course}>
+                  {f.course}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => { setSelectedCourse('ALL'); setShowArchived((v) => !v); }} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-slate-300">{showArchived ? `Active (` + activeFolders.length + `)` : `Archived (` + archivedFolderList.length + `)`}</button>
+          </div>
 
           {loading ? (
             <p className="text-sm text-slate-500">Loading assignments...</p>
-          ) : pending.length === 0 ? (
+          ) : visibleFolders.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
-              All clear. Add a deadline link above to test your queue.
+              All clear. Add a deadline link or sync Google Classroom above.
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {pending.map((item) => {
-                const overdue = isOverdue(item);
+            <div className="space-y-3">
+              {visibleFolders.map((folder) => {
+                const isOpen = openFolders[folder.course] ?? true;
+                const finishedExpanded =
+                  statusFilter === 'finished' ||
+                  Boolean(showFinishedInFolders[folder.course]);
+
+                const bucketConfigs: {
+                  key: Bucket;
+                  label: string;
+                  rows: Assignment[];
+                  badgeClass: string;
+                }[] = [
+                  {
+                    key: 'overdue',
+                    label: 'Overdue',
+                    rows: folder.overdue,
+                    badgeClass: 'bg-rose-500/20 text-rose-300',
+                  },
+                  {
+                    key: 'pending',
+                    label: 'Pending',
+                    rows: folder.pending,
+                    badgeClass: 'bg-violet-500/20 text-violet-200',
+                  },
+                  {
+                    key: 'finished',
+                    label: 'Finished',
+                    rows: folder.finished,
+                    badgeClass: 'bg-emerald-500/20 text-emerald-300',
+                  },
+                ];
+
+                const visibleBuckets = bucketConfigs.filter(
+                  (b) => statusFilter === 'all' || statusFilter === b.key
+                );
+
+                const shownCount = visibleBuckets.reduce(
+                  (sum, b) => sum + b.rows.length,
+                  0
+                );
+
                 return (
                   <div
-                    key={item.id}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 transition ${
-                      overdue
-                        ? 'border-rose-500/40 bg-rose-500/5'
-                        : 'border-white/10 bg-white/[0.03] hover:border-violet-400/40'
-                    }`}
+                    key={folder.course}
+                    className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-4"
                   >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-white">
-                          {item.title}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => toggleFolder(folder.course)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFolder(folder.course); } }}>
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-base font-semibold text-white">
+                          {folder.course}
                         </span>
-                        <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wide text-slate-300">
-                          {item.source}
+                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-slate-200">
+                          {shownCount} shown
                         </span>
-                        {overdue && (
-                          <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[10px] font-medium text-rose-300">
-                            Overdue
-                          </span>
-                        )}
                       </div>
-                      <p className="text-xs text-slate-400">
-                        {item.course_name ? `${item.course_name} · ` : ''}
-                        Due: {formatDue(item.due_at)}
-                      </p>
-                    </div>
+                      <span className="text-xs text-slate-400">
+                        {folder.overdue.length} overdue &middot; {folder.pending.length} pending &middot;{' '}
+                        {folder.finished.length} finished <button type="button" onClick={(e) => { e.stopPropagation(); toggleArchiveCourse(folder.course); }} className="ml-2 rounded border border-white/15 px-2 py-0.5 text-[11px]">{archivedCourses.includes(folder.course) ? 'Unarchive' : 'Archive'}</button>
+                      </span>
+              </div>
 
-                    <div className="flex items-center gap-2">
-                      {item.url && (
-                        <a
-                          href={item.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-violet-300 hover:bg-white/5"
-                        >
-                          Open Link
-                        </a>
-                      )}
-                      <button
-                        onClick={() => toggleStatus(item)}
-                        className="rounded-lg bg-emerald-600/20 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30"
-                      >
-                        Mark Done
-                      </button>
-                    </div>
+                    {isOpen && (
+                      <div className="space-y-4">
+                        {visibleBuckets.map((bucket) => {
+                          const isFinishedBucket = bucket.key === 'finished';
+                          const isBucketOpen =
+                            !isFinishedBucket || finishedExpanded;
+
+                          return (
+                            <div key={bucket.key} className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    {bucket.label}
+                                  </span>
+                                  <span
+                                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${bucket.badgeClass}`}
+                                  >
+                                    {bucket.rows.length}
+                                  </span>
+                                </div>
+
+                                {isFinishedBucket && bucket.rows.length > 0 && statusFilter !== 'finished' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleFinishedBucket(folder.course)}
+                                    className="text-xs text-slate-400 hover:text-white"
+                                  >
+                                    {finishedExpanded ? 'Hide finished' : 'Show finished'}
+                                  </button>
+                                )}
+                              </div>
+
+                              {!isBucketOpen ? null : bucket.rows.length === 0 ? (
+                                <p className="text-xs text-slate-500">
+                                  No {bucket.label.toLowerCase()} items in {folder.course}.
+                                </p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {bucket.rows.map((item) => (
+                                    <div
+                                      key={item.id}
+                                      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
+                                        bucket.key === 'overdue'
+                                          ? 'border-rose-500/40 bg-rose-500/5'
+                                          : bucket.key === 'finished'
+                                            ? 'border-white/5 bg-white/[0.02] opacity-70'
+                                            : 'border-white/10 bg-[#141026]/80 hover:border-violet-400/40'
+                                      }`}
+                                    >
+                                      <div className="space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span
+                                            className={`font-medium ${
+                                              bucket.key === 'finished'
+                                                ? 'line-through text-slate-300'
+                                                : 'text-white'
+                                            }`}
+                                          >
+                                            {item.title}
+                                          </span>
+                                          <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wide text-slate-300">
+                                            {item.source}
+                                          </span>
+                                          {bucket.key === 'overdue' && (
+                                            <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[10px] font-medium text-rose-300">
+                                              Overdue
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-xs text-slate-400">
+                                          Due: {formatDue(item.due_at)}
+                                        </p>
+                                      </div>
+
+                                      <div className="flex items-center gap-2">
+                                        {item.url && (
+                                          <a
+                                            href={item.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-violet-300 hover:bg-white/5"
+                                          >
+                                            Open Link
+                                          </a>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleStatus(item)}
+                                          className={
+                                            bucket.key === 'finished'
+                                              ? 'rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5'
+                                              : 'rounded-lg bg-emerald-600/20 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-600/30'
+                                          }
+                                        >
+                                          {bucket.key === 'finished' ? 'Reopen' : 'Mark Done'}
+                                        </button>
+                                        <button type="button" onClick={() => handleDelete(item)} className="rounded-lg border border-rose-500/30 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-500/15">Delete</button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           )}
         </section>
-
-        {/* Submitted List */}
-        {submitted.length > 0 && (
-          <section className="space-y-2.5">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-              Submitted ({submitted.length})
-            </h2>
-            {submitted.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3 opacity-60"
-              >
-                <span className="text-sm line-through text-slate-300">
-                  {item.title}
-                </span>
-                <button
-                  onClick={() => toggleStatus(item)}
-                  className="text-xs text-slate-400 hover:text-white"
-                >
-                  Reopen
-                </button>
-              </div>
-            ))}
-          </section>
-        )}
       </div>
     </main>
   );
