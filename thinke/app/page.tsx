@@ -29,6 +29,13 @@ export default function Home() {
   const [source, setSource] = useState<AssignmentSource>('manual');
   const [error, setError] = useState<string | null>(null);
 
+  // ICS importer state
+  const [icsCourse, setIcsCourse] = useState('Calendar Feed');
+  const [icsUrl, setIcsUrl] = useState('');
+  const [icsText, setIcsText] = useState('');
+  const [icsStatus, setIcsStatus] = useState<string | null>(null);
+  const [importingIcs, setImportingIcs] = useState(false);
+
   async function loadAssignments() {
     setLoading(true);
     try {
@@ -77,6 +84,34 @@ export default function Home() {
       setError(err instanceof Error ? err.message : 'Failed to save item');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleIcsImport(e: React.FormEvent) {
+    e.preventDefault();
+    setImportingIcs(true);
+    setIcsStatus(null);
+
+    try {
+      const res = await fetch('/api/ingest/ics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          feedUrl: icsUrl || undefined,
+          icsText: icsText || undefined,
+          courseName: icsCourse || 'Calendar Feed',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'ICS import failed');
+
+      setIcsStatus(`Imported ${data.imported} event(s) from ICS.`);
+      setIcsText('');
+      await loadAssignments();
+    } catch (err) {
+      setIcsStatus(err instanceof Error ? err.message : 'ICS import failed');
+    } finally {
+      setImportingIcs(false);
     }
   }
 
@@ -189,6 +224,52 @@ export default function Home() {
             className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-500 disabled:opacity-50"
           >
             {submitting ? 'Saving...' : 'Add to thinke'}
+          </button>
+        </form>
+
+        {/* ICS Importer Form */}
+        <form
+          onSubmit={handleIcsImport}
+          className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-md space-y-3"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-violet-200">
+              Import ICS Feed / Paste .ics
+            </h2>
+            <span className="text-xs text-slate-400">Deduplicated by UID</span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              placeholder="Feed URL (https://.../calendar.ics)"
+              value={icsUrl}
+              onChange={(e) => setIcsUrl(e.target.value)}
+              className="rounded-xl border border-white/10 bg-[#161229] px-3.5 py-2 text-sm placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+            />
+            <input
+              placeholder="Course / Label (e.g., Outlook / Teams)"
+              value={icsCourse}
+              onChange={(e) => setIcsCourse(e.target.value)}
+              className="rounded-xl border border-white/10 bg-[#161229] px-3.5 py-2 text-sm placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+            />
+          </div>
+
+          <textarea
+            rows={3}
+            placeholder="Or paste raw VCALENDAR / VEVENT .ics text here..."
+            value={icsText}
+            onChange={(e) => setIcsText(e.target.value)}
+            className="w-full rounded-xl border border-white/10 bg-[#161229] px-3.5 py-2 text-xs font-mono placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+          />
+
+          {icsStatus && <p className="text-xs text-violet-200">{icsStatus}</p>}
+
+          <button
+            type="submit"
+            disabled={importingIcs}
+            className="rounded-xl border border-violet-400/40 bg-violet-500/20 px-4 py-2 text-sm font-medium text-violet-100 transition hover:bg-violet-500/30 disabled:opacity-50"
+          >
+            {importingIcs ? 'Importing...' : 'Import ICS'}
           </button>
         </form>
 
