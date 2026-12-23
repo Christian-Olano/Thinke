@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { getNoteImageUrl, saveNoteImages } from '@/lib/noteImages';
 export type NoteEntry = { id: string; title: string; course: string; body: string; updatedAt: string; imageIds?: string[] };
-type Props = { courses: string[]; notes: Record<string, string>; entries?: NoteEntry[]; onChangeNote: (key: string, value: string) => void; onSaveEntry?: (entry: Omit<NoteEntry, 'id' | 'updatedAt'>) => void; onDeleteEntry?: (id: string) => void; };
-export default function DashboardNotes({ courses, notes, onChangeNote, entries = [], onSaveEntry, onDeleteEntry }: Props) {
+type Props = { courses: string[]; notes: Record<string, string>; entries?: NoteEntry[]; onChangeNote: (key: string, value: string) => void; onSaveEntry?: (entry: Omit<NoteEntry, 'id' | 'updatedAt'>) => void; onDeleteEntry?: (id: string) => void; deletedFolders?: string[]; onDeleteFolder?: (folder: string) => void; };
+export default function DashboardNotes({ courses, notes, onChangeNote, entries = [], onSaveEntry, onDeleteEntry, deletedFolders = [], onDeleteFolder }: Props) {
   const [openModal, setOpenModal] = useState(false);
   const [activeNote, setActiveNote] = useState<NoteEntry | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -17,7 +17,8 @@ export default function DashboardNotes({ courses, notes, onChangeNote, entries =
   const [saving, setSaving] = useState(false);
   useEffect(() => { const urls = pickedFiles.map((f) => URL.createObjectURL(f)); setPreviews(urls); return () => urls.forEach((u) => URL.revokeObjectURL(u)); }, [pickedFiles]);
   useEffect(() => { let active = true; (async () => { if (!activeNote?.imageIds?.length) { setModalUrls([]); return; } const list = (await Promise.all(activeNote.imageIds.map((id) => getNoteImageUrl(id)))).filter((x): x is string => Boolean(x)); if (active) setModalUrls(list); })(); return () => { active = false; }; }, [activeNote]);
-  const folderList = Array.from(new Set(['GENERAL', ...courses.map((c) => c.trim().toUpperCase()).filter(Boolean), ...entries.map((e) => e.course.trim().toUpperCase()).filter(Boolean)]));
+  const delSet = new Set(deletedFolders.map((c) => c.trim().toUpperCase()));
+  const folderList = Array.from(new Set(['GENERAL', ...courses.map((c) => c.trim().toUpperCase()).filter(Boolean), ...entries.map((e) => e.course.trim().toUpperCase()).filter(Boolean)])).filter((f) => !delSet.has(f));
   useEffect(() => { if (!customCourse && folderList.length && !folderList.includes(course)) { setCourse(folderList[0]); } }, [customCourse, course, folderList]);
   const submitNew = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +62,7 @@ export default function DashboardNotes({ courses, notes, onChangeNote, entries =
                 <h3 className="text-sm font-semibold text-slate-800">{folder}</h3>
                 <p className="text-xs text-slate-400">{list.length} {list.length === 1 ? 'note' : 'notes'}{legacy ? ' · quick draft' : ''}</p>
               </div>
-              <button type="button" onClick={() => setCollapsed((p) => ({ ...p, [folder]: !p[folder] }))} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-rose-50/60">{isMin ? 'Maximize' : 'Minimize'}</button>
+              <div className="flex items-center gap-2"><button type="button" onClick={() => setCollapsed((p) => ({ ...p, [folder]: !p[folder] }))} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-rose-50/60">{isMin ? 'Maximize' : 'Minimize'}</button>{onDeleteFolder && <button type="button" onClick={() => onDeleteFolder(folder)} className="rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50">Delete</button>}</div>
             </div>
             {!isMin && (
               <div className="divide-y divide-slate-100">
