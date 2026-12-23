@@ -22,24 +22,26 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(0);
   const [archived, setArchived] = useState<string[]>([]);
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => { setNowMs(Date.now()); const iv = setInterval(() => setNowMs(Date.now()), 60_000); return () => clearInterval(iv); }, []);
-  useEffect(() => { try { const r = localStorage.getItem(ARCHIVE_STORAGE_KEY); if (r) setArchived(JSON.parse(r)); } catch {} setHydrated(true); }, []);
+  const [hydrated] = useState(false);
+  useEffect(() => { const iv = setInterval(() => setNowMs(Date.now()), 60_000); return () => clearInterval(iv); }, []);
+  
   useEffect(() => { if (hydrated) try { localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(archived)); } catch {} }, [archived, hydrated]);  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [status, setStatus] = useState<StatusFilter>('ALL');
   const [course, setCourse] = useState('ALL');
   const [archivedView, setArchivedView] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [icsOpen, setIcsOpen] = useState(false);
+  
   const load = async () => { setLoading(true); try { const r = await fetch('/api/assignments', { cache: 'no-store' }); const d = await r.json(); setItems(Array.isArray(d) ? d : d.assignments ?? []); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);  const [title, setTitle] = useState('');
+  useEffect(() => { let active = true; (async () => { setLoading(true); try { const r = await fetch('/api/assignments', { cache: 'no-store' }); const d = await r.json(); if (active) setItems(Array.isArray(d) ? d : d.assignments ?? []); } finally { if (active) setLoading(false); } })(); return () => { active = false; }; }, []);
+    const [title, setTitle] = useState('');
   const [cName, setCName] = useState('');
   const [url, setUrl] = useState('');
   const [due, setDue] = useState('');
-  const [icsUrl, setIcsUrl] = useState('');
-  const [icsText, setIcsText] = useState('');
-  const [icsMsg, setIcsMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [customCourse, setCustomCourse] = useState(false);
+  const [isActive, setIsActive] = useState(true);
+  const [userName] = useState('christian');
+  useEffect(() => { const sync = () => setIsActive(document.visibilityState === 'visible' && document.hasFocus()); sync(); window.addEventListener('focus', sync); window.addEventListener('blur', sync); document.addEventListener('visibilitychange', sync); return () => { window.removeEventListener('focus', sync); window.removeEventListener('blur', sync); document.removeEventListener('visibilitychange', sync); }; }, []);
   const toggleDone = async (i: Assignment) => { const n = !isDone(i); setItems((p) => p.map((r) => (r.id === i.id ? { ...r, status: n ? 'FINISHED' : 'PENDING', completed_at: n ? new Date().toISOString() : null } : r))); await fetch('/api/assignments', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: i.id, status: n ? 'FINISHED' : 'PENDING', completed_at: n ? new Date().toISOString() : null }) }); };
   const del = async (id: string) => { setItems((p) => p.filter((r) => r.id !== id)); await fetch(`/api/assignments?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); };
   const toggleArch = (c: string) => setArchived((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));  const folders = useMemo(() => { const m = new Map<string, Assignment[]>(); for (const i of items) { const c = norm(i.course_name); m.set(c, [...(m.get(c) ?? []), i]); } return [...m.entries()].map(([c, list]) => ({ course: c, items: list, over: list.filter((i) => isOverdue(i, nowMs)), fin: list.filter(isDone), pend: list.filter((i) => !isDone(i) && !isOverdue(i, nowMs)) })).sort((a, b) => a.course.localeCompare(b.course)); }, [items, nowMs]);
@@ -50,30 +52,31 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
     <div className="min-h-screen bg-[#fdf2f4] text-slate-800">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-rose-100 bg-white/95 px-4 backdrop-blur">
         <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-rose-50/50">☰ Menu</button>
-        <span className="text-lg font-bold tracking-tight text-slate-900">thinke</span>
-      </header>
+        <span className="text-lg font-bold tracking-tight text-slate-900"><span className="flex items-center gap-2"><img src="/thinke-logo.webp" alt="Thinke logo" className="h-7 w-7 rounded-lg object-contain" /><span>Thinke</span></span></span>
+      <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-600"><span className={isActive ? "h-2.5 w-2.5 rounded-full bg-[#f48fb1] animate-pulse" : "h-2.5 w-2.5 rounded-full bg-white border border-rose-200"} />{userName ? `${userName}\x27s personal buddy` : "Personal buddy"}</span></header>
       <div className="flex w-full">
+        {sidebarOpen && <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-20 bg-slate-900/15 backdrop-blur-[1px]" aria-hidden="true" />}
         <aside className={`${sidebarOpen ? 'fixed inset-y-14 left-0 z-20 block w-60 bg-white lg:static lg:z-auto' : 'hidden'} min-h-[calc(100vh-3.5rem)] shrink-0 border-r border-rose-100/80 bg-white/90 p-4 space-y-5`}>
           {(['ALL', 'PENDING', 'OVERDUE', 'FINISHED'] as const).map((k) => (
-            <button key={k} type="button" onClick={() => { setArchivedView(false); setStatus(k); }} className={`flex w-full justify-between rounded-xl px-3 py-2 text-sm ${!archivedView && status === k ? 'bg-rose-50 font-medium text-rose-700' : 'text-slate-600 hover:bg-slate-50'}`}><span>{k === 'ALL' ? 'All Queue' : k[0] + k.slice(1).toLowerCase()}</span><span>{k === 'ALL' ? counts.total : k === 'PENDING' ? counts.pend : k === 'OVERDUE' ? counts.over : counts.fin}</span></button>
+            <button key={k} type="button" onClick={() => { setArchivedView(false); setStatus(k); }} className={`flex w-full justify-between rounded-xl px-3 py-2 text-sm ${!archivedView && status === k ? 'bg-rose-50 font-medium text-rose-700' : 'text-slate-600 hover:bg-slate-50'}`}><span>{k === 'ALL' ? 'Dashboard' : k[0] + k.slice(1).toLowerCase()}</span><span>{k === 'ALL' ? counts.total : k === 'PENDING' ? counts.pend : k === 'OVERDUE' ? counts.over : counts.fin}</span></button>
           ))}
           <button type="button" onClick={() => { setArchivedView((p) => !p); setCourse('ALL'); }} className="flex w-full justify-between rounded-xl px-3 py-2 text-sm text-slate-500 hover:bg-slate-50"><span>{archivedView ? 'Back to Active' : 'Archived'}</span><span>{archList.length}</span></button>
         </aside>        <main className="min-w-0 flex-1 space-y-5 p-5 sm:p-8">
           <section className="flex flex-col justify-between gap-4 rounded-3xl border border-rose-100/80 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:px-8">
             <div className="space-y-3">
-              <h1 className="text-2xl font-bold text-slate-900">{archivedView ? 'Archived Courses' : course === 'ALL' ? 'All Queue' : course}</h1>
+              <h1 className="text-xl font-bold leading-snug text-slate-900 sm:text-2xl">{archivedView ? (userName ? `All tucked away, ${userName}.` : "Archived Courses") : course !== "ALL" ? course : status === "OVERDUE" ? (userName ? `Oh no ${userName}, let\x27s finish this asap!` : "Overdue") : status === "PENDING" ? (userName ? `You\x27ve got this, ${userName} - let\x27s chip away at these.` : "Pending") : status === "FINISHED" ? (userName ? `Awesome job, ${userName}! Look at all that progress.` : "Finished") : (userName ? `Hi, ${userName}! Ready to tackle today?` : "Dashboard")}</h1>
               <div className="flex flex-wrap gap-2 text-xs font-medium">
                 <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{counts.pend} pending</span>
                 <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-600">{counts.over} overdue</span>
                 <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">{counts.fin} finished</span>
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <button type="button" onClick={load} className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">Sync</button>
-                <button type="button" onClick={() => setIcsOpen(true)} className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">Import ICS</button>
-                <button type="button" onClick={() => setAddOpen(true)} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white hover:bg-[#ec769d]">+ New Task</button>
+                
+                
+                {!archivedView && course === 'ALL' && status === 'ALL' && <button type="button" onClick={() => setAddOpen(true)} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white hover:bg-[#ec769d]">+ New Task</button>}
               </div>
             </div>
-            <div className="relative flex h-36 w-36 shrink-0 items-center justify-center self-center sm:h-40 sm:w-40"><div className="thinke-pink-glow pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-rose-300/60 via-pink-200/70 to-amber-100/60 blur-xl" /><img src={archivedView ? "/thinke-archive.webp" : status === "PENDING" ? "/thinke-pending.webp" : status === "OVERDUE" ? "/thinke-overdue.webp" : status === "FINISHED" ? "/thinke-finished.webp" : "/thinke-allQueue.webp"} alt="thinke corgi mascot" className="relative z-10 h-32 w-32 rounded-2xl object-contain drop-shadow-[0_0_14px_rgba(244,143,177,0.45)] sm:h-36 sm:w-36" /></div>
+            <div className="relative flex h-36 w-36 shrink-0 items-center justify-center self-center sm:h-40 sm:w-40"><div className="thinke-pink-glow thinke-pink-glow pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-rose-300/60 via-pink-200/70 to-amber-100/60 blur-xl ring-8 ring-pink-300/30" /><img src={archivedView ? "/thinke-archive.webp" : status === "PENDING" ? "/thinke-pending.webp" : status === "OVERDUE" ? "/thinke-overdue.webp" : status === "FINISHED" ? "/thinke-finished.webp" : "/thinke-allQueue.webp"} alt="thinke corgi mascot" className="relative z-10 h-32 w-32 rounded-2xl object-contain drop-shadow-[0_0_14px_rgba(244,143,177,0.45)] sm:h-36 sm:w-36" /></div>
           </section>          {loading ? <div className="rounded-3xl border border-rose-100 bg-white p-10 text-center text-sm text-slate-400">Loading...</div> : visible.map((f) => (
             <section key={f.course} className="overflow-hidden rounded-3xl border border-rose-100/80 bg-white shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
@@ -91,8 +94,7 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
             </section>
           ))}
         </main>
-      </div>      {addOpen && <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4"><form onSubmit={async (e) => { e.preventDefault(); if (!title.trim()) return; setBusy(true); const s = guessCourse(cName, folders.map((x) => x.course)); await fetch('/api/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), course_name: (s || cName).trim() || null, url: url.trim() || null, due_at: due ? new Date(due).toISOString() : null, source: 'MANUAL' }) }); setTitle(''); setCName(''); setUrl(''); setDue(''); setAddOpen(false); setBusy(false); await load(); }} className="w-full max-w-md space-y-3 rounded-3xl bg-white p-6 shadow-xl"><h2 className="text-base font-semibold">Add Pending Work</h2><input required placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><input placeholder="Course code" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><div className="flex justify-end gap-2"><button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border px-3 py-2 text-xs">Cancel</button><button disabled={busy} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white">Save</button></div></form></div>}
-      {icsOpen && <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4"><form onSubmit={async (e) => { e.preventDefault(); setBusy(true); const r = await fetch('/api/assignments/import-ics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: icsUrl.trim() || null, label: 'Calendar Feed', icsText: icsText.trim() || null }) }); const d = await r.json().catch(() => ({})); setIcsMsg(`Imported ${d.imported ?? 0}`); setBusy(false); await load(); }} className="w-full max-w-lg space-y-3 rounded-3xl bg-white p-6 shadow-xl"><h2 className="text-base font-semibold">Import ICS</h2><input placeholder="Feed URL" value={icsUrl} onChange={(e) => setIcsUrl(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><textarea rows={4} placeholder="Paste .ics" value={icsText} onChange={(e) => setIcsText(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><div className="flex items-center justify-between"><span className="text-xs text-slate-500">{icsMsg}</span><div className="flex gap-2"><button type="button" onClick={() => setIcsOpen(false)} className="rounded-xl border px-3 py-2 text-xs">Close</button><button disabled={busy} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white">Import</button></div></div></form></div>}
-    </div>
+      </div>      {addOpen && <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4"><form onSubmit={async (e) => { e.preventDefault(); if (!title.trim()) return; setBusy(true); const s = guessCourse(cName, folders.map((x) => x.course)); await fetch('/api/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), course_name: (s || cName).trim() || null, url: url.trim() || null, due_at: due ? new Date(due).toISOString() : null, source: 'manual' }) }); setTitle(''); setCName(''); setUrl(''); setDue(''); setCustomCourse(false); setAddOpen(false); setBusy(false); await load(); }} className="w-full max-w-md space-y-3 rounded-3xl bg-white p-6 shadow-xl"><h2 className="text-base font-semibold">Add Pending Work</h2><input required placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><select value={customCourse ? "__CUSTOM__" : cName} onChange={(e) => { if (e.target.value === "__CUSTOM__") { setCustomCourse(true); setCName(""); } else { setCustomCourse(false); setCName(e.target.value); } }} className="w-full rounded-xl border px-3 py-2 text-sm bg-white"><option value="">Select existing course folder</option>{Array.from(new Set(folders.map((x) => x.course.trim().toUpperCase()))).map((code) => (<option key={code} value={code}>{code}</option>))}<option value="__CUSTOM__">+ Add new course folder...</option></select>{customCourse && <input required placeholder="New course code (e.g. INTE-201)" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" />}<input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><div className="flex justify-end gap-2"><button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border px-3 py-2 text-xs">Cancel</button><button disabled={busy} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white">Save</button></div></form></div>}
+          </div>
   );
 }

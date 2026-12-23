@@ -62,14 +62,19 @@ html, body {
 }
 @keyframes thinkePinkGlow {
   0%, 100% {
-    opacity: 0.55;
-    transform: scale(0.96);
+    opacity: 0.4;
+    transform: scale(0.88);
+    filter: blur(18px) hue-rotate(0deg);
   }
   50% {
-    opacity: 0.95;
-    transform: scale(1.06);
+    opacity: 1;
+    transform: scale(1.18);
+    filter: blur(26px) hue-rotate(12deg);
   }
 }
 .thinke-pink-glow {
-  animation: thinkePinkGlow 3.2s ease-in-out infinite;
+  animation: thinkePinkGlow 2.4s ease-in-out infinite;
+  will-change: transform, opacity, filter;
 }
+
+@keyframes thinkePinkGlow { 0%, 100% { opacity: 0.45; transform: scale(0.9); filter: blur(18px); } 50% { opacity: 1; transform: scale(1.16); filter: blur(26px); } } .thinke-pink-glow { animation: thinkePinkGlow 2.4s ease-in-out infinite; will-change: transform, opacity, filter; }
