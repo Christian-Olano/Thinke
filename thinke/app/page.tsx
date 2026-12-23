@@ -1,6 +1,7 @@
 
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
+import DashboardNotes, { type NoteEntry } from '@/components/DashboardNotes';
+import React, { useEffect, useMemo, useState , useRef} from 'react';
 type Assignment = { id: string; title: string; course_name?: string | null; url?: string | null; due_at?: string | null; source?: string | null; status?: string | null; completed_at?: string | null; external_uid?: string | null; };
 type StatusFilter = 'ALL' | 'PENDING' | 'OVERDUE' | 'FINISHED';
 const ARCHIVE_STORAGE_KEY = 'thinke.archivedCourses';const norm = (c?: string | null) => (c ?? '').trim() || 'Uncategorized';
@@ -22,7 +23,15 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(0);
   const [archived, setArchived] = useState<string[]>([]);
+  const [dashTab, setDashTab] = useState<'tasks'|'notes'>('tasks');
+  const [notes, setNotes] = useState<Record<string,string>>({});
+  const [noteEntries, setNoteEntries] = useState<NoteEntry[]>([]);
+  const noteEntriesHydratedRef = useRef(false);
+  const updateNote = (k:string,v:string) => setNotes((prev)=>({...prev,[k]:v}));
   const [hydrated] = useState(false);
+  useEffect(() => { try { const r = localStorage.getItem('thinke_notes_v1'); if (r) setNotes(JSON.parse(r)); const er = localStorage.getItem('thinke_note_entries_v1'); if (er) setNoteEntries(JSON.parse(er)); } catch (err) { console.warn('Notes load failed:', err); } finally { noteEntriesHydratedRef.current = true; } }, []);
+  useEffect(() => { if (!noteEntriesHydratedRef.current) return; try { localStorage.setItem('thinke_notes_v1', JSON.stringify(notes)); } catch (err) { console.warn('Quick notes save failed:', err); } }, [notes]);
+  useEffect(() => { if (!noteEntriesHydratedRef.current) return; if (noteEntries.length === 0) return; try { localStorage.setItem('thinke_note_entries_v1', JSON.stringify(noteEntries)); } catch (err) { console.warn('Note entries save failed:', err); } }, [noteEntries]);
   useEffect(() => { const iv = setInterval(() => setNowMs(Date.now()), 60_000); return () => clearInterval(iv); }, []);
   
   useEffect(() => { if (hydrated) try { localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(archived)); } catch {} }, [archived, hydrated]);  const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -77,7 +86,9 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
               </div>
             </div>
             <div className="relative flex h-36 w-36 shrink-0 items-center justify-center self-center sm:h-40 sm:w-40"><div className="thinke-pink-glow thinke-pink-glow pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-rose-300/60 via-pink-200/70 to-amber-100/60 blur-xl ring-8 ring-pink-300/30" /><img src={archivedView ? "/thinke-archive.webp" : status === "PENDING" ? "/thinke-pending.webp" : status === "OVERDUE" ? "/thinke-overdue.webp" : status === "FINISHED" ? "/thinke-finished.webp" : "/thinke-allQueue.webp"} alt="thinke corgi mascot" className="relative z-10 h-32 w-32 rounded-2xl object-contain drop-shadow-[0_0_14px_rgba(244,143,177,0.45)] sm:h-36 sm:w-36" /></div>
-          </section>          {loading ? <div className="rounded-3xl border border-rose-100 bg-white p-10 text-center text-sm text-slate-400">Loading...</div> : visible.map((f) => (
+          </section>
+          {!archivedView && course === "ALL" && status === "ALL" && (<div className="flex items-center gap-1.5 rounded-2xl border border-rose-100 bg-white p-1 shadow-sm lg:hidden"><button type="button" onClick={() => setDashTab("tasks")} className={dashTab === "tasks" ? "flex-1 rounded-xl bg-[#f48fb1] py-2 text-xs font-semibold text-white shadow-sm" : "flex-1 rounded-xl py-2 text-xs font-semibold text-slate-600 hover:bg-rose-50"}>Tasks</button><button type="button" onClick={() => setDashTab("notes")} className={dashTab === "notes" ? "flex-1 rounded-xl bg-[#f48fb1] py-2 text-xs font-semibold text-white shadow-sm" : "flex-1 rounded-xl py-2 text-xs font-semibold text-slate-600 hover:bg-rose-50"}>Notes</button></div>)}
+          {!archivedView && course === "ALL" && status === "ALL" ? (<div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"><div className={dashTab === "notes" ? "space-y-4 lg:col-span-5" : "hidden space-y-4 lg:col-span-5 lg:block"}><DashboardNotes courses={Array.from(new Set(folders.map((x) => x.course)))} notes={notes} onChangeNote={updateNote} entries={noteEntries} onSaveEntry={(e) => setNoteEntries((prev) => { const next = [{ ...e, id: String(Date.now()), updatedAt: new Date().toISOString() }, ...prev]; try { localStorage.setItem('thinke_note_entries_v1', JSON.stringify(next)); } catch (err) { console.warn('Direct note save failed:', err); } return next; })} onDeleteEntry={(id) => setNoteEntries((prev) => { const next = prev.filter((x) => x.id !== id); try { localStorage.setItem('thinke_note_entries_v1', JSON.stringify(next)); } catch {} return next; })} /></div><div className={dashTab === "tasks" ? "space-y-4 lg:col-span-7" : "hidden space-y-4 lg:col-span-7 lg:block"}><div className="flex items-center justify-between px-1"><h2 className="text-sm font-bold tracking-wide text-slate-800">TASKS BY SUBJECT</h2><span className="text-xs text-slate-400">{visible.length} folders</span></div>{loading ? <div className="rounded-3xl border border-rose-100 bg-white p-10 text-center text-sm text-slate-400">Loading...</div> : visible.map((f) => (
             <section key={f.course} className="overflow-hidden rounded-3xl border border-rose-100/80 bg-white shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
                 <div><h2 className="text-base font-semibold text-slate-800">{f.course}</h2><p className="text-xs text-slate-400">{f.over.length} overdue · {f.pend.length} pending · {f.fin.length} finished</p></div>
@@ -93,7 +104,27 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
               </div>
             </section>
           ))}
-        </main>
+          </div>
+        </div>
+      ) : (
+        visible.map((f) => (
+          <section key={f.course} className="overflow-hidden rounded-3xl border border-rose-100/80 bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div><h2 className="text-base font-semibold text-slate-800">{f.course}</h2><p className="text-xs text-slate-400">{f.over.length} overdue · {f.pend.length} pending · {f.fin.length} finished</p></div>
+              <button type="button" onClick={() => toggleArch(f.course)} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">{archived.includes(f.course) ? 'Unarchive' : 'Archive'}</button>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {f.items.filter((i) => archivedView || status === 'ALL' || (status === 'FINISHED' ? isDone(i) : status === 'OVERDUE' ? isOverdue(i, nowMs) : !isDone(i))).map((i) => (
+                <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+                  <div className="flex items-center gap-3"><input type="checkbox" checked={isDone(i)} onChange={() => toggleDone(i)} className="h-4 w-4 accent-rose-400" /><span className={`text-sm font-medium ${isDone(i) ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{i.title}</span>{isOverdue(i, nowMs) && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-600">Overdue</span>}</div>
+                  <div className="flex items-center gap-3"><span className="text-xs text-slate-400">Due: {fmtDue(i.due_at)}</span><button type="button" onClick={() => del(i.id)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-500 hover:text-rose-600">Delete</button></div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))
+      )}
+      </main>
       </div>      {addOpen && <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4"><form onSubmit={async (e) => { e.preventDefault(); if (!title.trim()) return; setBusy(true); const s = guessCourse(cName, folders.map((x) => x.course)); await fetch('/api/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), course_name: (s || cName).trim() || null, url: url.trim() || null, due_at: due ? new Date(due).toISOString() : null, source: 'manual' }) }); setTitle(''); setCName(''); setUrl(''); setDue(''); setCustomCourse(false); setAddOpen(false); setBusy(false); await load(); }} className="w-full max-w-md space-y-3 rounded-3xl bg-white p-6 shadow-xl"><h2 className="text-base font-semibold">Add Pending Work</h2><input required placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><select value={customCourse ? "__CUSTOM__" : cName} onChange={(e) => { if (e.target.value === "__CUSTOM__") { setCustomCourse(true); setCName(""); } else { setCustomCourse(false); setCName(e.target.value); } }} className="w-full rounded-xl border px-3 py-2 text-sm bg-white"><option value="">Select existing course folder</option>{Array.from(new Set(folders.map((x) => x.course.trim().toUpperCase()))).map((code) => (<option key={code} value={code}>{code}</option>))}<option value="__CUSTOM__">+ Add new course folder...</option></select>{customCourse && <input required placeholder="New course code (e.g. INTE-201)" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" />}<input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><div className="flex justify-end gap-2"><button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border px-3 py-2 text-xs">Cancel</button><button disabled={busy} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white">Save</button></div></form></div>}
           </div>
   );
