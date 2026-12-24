@@ -73,8 +73,8 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
 const [archivedView, setArchivedView] = useState(false); const [trashView, setTrashView] = useState(false); const [trash, setTrash] = useState<Array<{ id: string; kind: 'task' | 'note'; name: string; deletedAt: number; assignments?: Assignment[]; entries?: NoteEntry[] }>>([]);
   const [addOpen, setAddOpen] = useState(false);
   
-  const load = async () => { setLoading(true); try { const r = await Promise.resolve({ ok: true, json: async () => ({ assignments: [] }) }); const d = await r.json(); setItems(Array.isArray(d) ? d : (Array.isArray((d as any)?.assignments) ? (d as any).assignments : [])); } finally { setLoading(false); } };
-  useEffect(() => { let active = true; (async () => { setLoading(true); try { const r = await Promise.resolve({ ok: true, json: async () => ({ assignments: [] }) }); const d = await r.json(); if (active) setItems(Array.isArray(d) ? d : (Array.isArray((d as any)?.assignments) ? (d as any).assignments : [])); } finally { if (active) setLoading(false); } })(); return () => { active = false; }; }, []);
+  const load = async () => { setLoading(true); try { setItems(getLocalItem(STORAGE_KEYS.TASKS, [])); } finally { setLoading(false); } };
+  useEffect(() => { setLoading(false); }, []);
     const [title, setTitle] = useState('');
   const [cName, setCName] = useState('');
   const [url, setUrl] = useState('');
