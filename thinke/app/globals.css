@@ -78,3 +78,19 @@ html, body {
 }
 
 @keyframes thinkePinkGlow { 0%, 100% { opacity: 0.45; transform: scale(0.9); filter: blur(18px); } 50% { opacity: 1; transform: scale(1.16); filter: blur(26px); } } .thinke-pink-glow { animation: thinkePinkGlow 2.4s ease-in-out infinite; will-change: transform, opacity, filter; }
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS/Android from auto-zooming when tapping inputs/textareas */
+  @media (max-width: 768px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+}
