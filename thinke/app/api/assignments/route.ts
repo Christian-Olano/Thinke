@@ -48,25 +48,63 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const { id, status } = (await req.json()) as {
+  const { id, status, completed_at } = (await req.json()) as {
     id?: string;
-    status?: AssignmentStatus;
+    status?: AssignmentStatus | string;
+    completed_at?: string | null;
   };
 
   if (!id || !status) {
     return NextResponse.json({ error: 'id and status are required' }, { status: 400 });
   }
 
-  const { data, error } = await supabase
+  const normalizedStatus = String(status).toUpperCase();
+  const patchPayload: Record<string, unknown> = { status: normalizedStatus };
+  if (completed_at !== undefined) {
+    patchPayload.completed_at = completed_at;
+  }
+
+  let { data, error } = await supabase
     .from('assignments')
-    .update({ status })
+    .update(patchPayload)
     .eq('id', id)
     .select('*')
     .single();
+
+  if (error && /completed_at/i.test(error.message)) {
+    const retry = await supabase
+      .from('assignments')
+      .update({ status: normalizedStatus })
+      .eq('id', id)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    console.error('PATCH /api/assignments Supabase error:', error);
+    return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
+  }
+
+  return NextResponse.json({ assignment: data });
+}
+export async function DELETE(req: Request) {
+  const url = new URL(req.url);
+  const id = url.searchParams.get('id');
+
+  if (!id) {
+    return NextResponse.json({ error: 'id is required' }, { status: 400 });
+  }
+
+  const { error } = await supabase
+    .from('assignments')
+    .delete()
+    .eq('id', id);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ assignment: data });
+  return NextResponse.json({ deleted: true, id });
 }

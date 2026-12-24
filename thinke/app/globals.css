@@ -24,3 +24,57 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Pastel Pink Theme Override (Thinke) */
+:root {
+  --background: #fff5f7;
+  --foreground: #3d262f;
+
+  --bg-app: #fff5f7;
+  --bg-surface: #ffffff;
+  --bg-hover: #fff0f3;
+  --border-soft: #f5d5dc;
+
+  --accent-pink: #f4a7b9;
+  --accent-pink-hover: #e3829a;
+  --accent-pink-soft: #fde8ed;
+
+  --text-main: #3d262f;
+  --text-muted: #856874;
+
+  --badge-overdue-bg: #fde2e4;
+  --badge-overdue-text: #c04a5e;
+
+  --badge-tag-bg: #f3ecf8;
+  --badge-tag-text: #6f5a82;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #fff5f7;
+    --foreground: #3d262f;
+  }
+}
+
+html, body {
+  background-color: var(--bg-app) !important;
+  color: var(--text-main) !important;
+}
+@keyframes thinkePinkGlow {
+  0%, 100% {
+    opacity: 0.4;
+    transform: scale(0.88);
+    filter: blur(18px) hue-rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+    filter: blur(26px) hue-rotate(12deg);
+  }
+}
+.thinke-pink-glow {
+  animation: thinkePinkGlow 2.4s ease-in-out infinite;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes thinkePinkGlow { 0%, 100% { opacity: 0.45; transform: scale(0.9); filter: blur(18px); } 50% { opacity: 1; transform: scale(1.16); filter: blur(26px); } } .thinke-pink-glow { animation: thinkePinkGlow 2.4s ease-in-out infinite; will-change: transform, opacity, filter; }
