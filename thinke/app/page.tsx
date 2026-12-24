@@ -1,5 +1,6 @@
 
 'use client';
+import HeroStarBurst from "@/components/HeroStarBurst";
 import DashboardNotes, { type NoteEntry } from '@/components/DashboardNotes';
 import React, { useEffect, useMemo, useState , useRef} from 'react';
 import OnboardingModal from "@/components/OnboardingModal";
@@ -182,7 +183,7 @@ const [archivedView, setArchivedView] = useState(false); const [trashView, setTr
                 {!archivedView && course === 'ALL' && status === 'ALL' && <button type="button" onClick={() => setAddOpen(true)} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white hover:bg-[#ec769d]">+ New Task</button>}
               </div>
             </div>
-            <div className="relative flex h-36 w-36 shrink-0 items-center justify-center self-center sm:h-40 sm:w-40"><div className="thinke-pink-glow thinke-pink-glow pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-rose-300/60 via-pink-200/70 to-amber-100/60 blur-xl ring-8 ring-pink-300/30" /><img src={archivedView ? "/thinke-archive.webp" : status === "PENDING" ? "/thinke-pending.webp" : status === "OVERDUE" ? "/thinke-overdue.webp" : status === "FINISHED" ? "/thinke-finished.webp" : "/thinke-allQueue.webp"} alt="thinke corgi mascot" className="relative z-10 h-32 w-32 rounded-2xl object-contain drop-shadow-[0_0_14px_rgba(244,143,177,0.45)] sm:h-36 sm:w-36" /></div>
+            <div className="relative flex h-36 w-36 shrink-0 items-center justify-center self-center sm:h-40 sm:w-40"><div className="thinke-pink-glow thinke-pink-glow pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-rose-300/60 via-pink-200/70 to-amber-100/60 blur-xl ring-8 ring-pink-300/30" /><HeroStarBurst><img src={archivedView ? "/thinke-archive.webp" : status === "PENDING" ? "/thinke-pending.webp" : status === "OVERDUE" ? "/thinke-overdue.webp" : status === "FINISHED" ? "/thinke-finished.webp" : "/thinke-allQueue.webp"} alt="thinke corgi mascot" className="relative z-10 h-32 w-32 rounded-2xl object-contain drop-shadow-[0_0_14px_rgba(244,143,177,0.45)] sm:h-36 sm:w-36" /></HeroStarBurst></div>
           </section>
           {!archivedView && course === "ALL" && status === "ALL" && (<div className="flex items-center gap-1.5 rounded-2xl border border-rose-100 bg-white p-1 shadow-sm lg:hidden"><button type="button" onClick={() => setDashTab("tasks")} className={dashTab === "tasks" ? "flex-1 rounded-xl bg-[#f48fb1] py-2 text-xs font-semibold text-white shadow-sm" : "flex-1 rounded-xl py-2 text-xs font-semibold text-slate-600 hover:bg-rose-50"}>Tasks</button><button type="button" onClick={() => setDashTab("notes")} className={dashTab === "notes" ? "flex-1 rounded-xl bg-[#f48fb1] py-2 text-xs font-semibold text-white shadow-sm" : "flex-1 rounded-xl py-2 text-xs font-semibold text-slate-600 hover:bg-rose-50"}>Notes</button></div>)}
           {trashView ? (

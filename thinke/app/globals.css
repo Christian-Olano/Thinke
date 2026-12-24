@@ -78,3 +78,39 @@ html, body {
 }
 
 @keyframes thinkePinkGlow { 0%, 100% { opacity: 0.45; transform: scale(0.9); filter: blur(18px); } 50% { opacity: 1; transform: scale(1.16); filter: blur(26px); } } .thinke-pink-glow { animation: thinkePinkGlow 2.4s ease-in-out infinite; will-change: transform, opacity, filter; }
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS/Android from auto-zooming when tapping inputs/textareas */
+  @media (max-width: 768px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+}
+@keyframes thinkeStarPop {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(1.15) rotate(var(--rot));
+  }
+}
+
+.thinke-star {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  animation: thinkeStarPop 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
