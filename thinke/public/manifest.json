@@ -6,7 +6,7 @@
   "display": "standalone",
   "background_color": "#fdf2f4",
   "theme_color": "#f48fb1",
- "id": "/",
+  "id": "/",
   "icons": [
     {
       "src": "/thinke-logo.webp",
