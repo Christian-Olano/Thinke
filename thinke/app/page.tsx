@@ -30,6 +30,20 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
   const [itemsHydrated, setItemsHydrated] = useState(false);
   useEffect(() => {
     try {
+      const RESET_KEY = "thinke.cleanResetV1";
+      if (!localStorage.getItem(RESET_KEY)) {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith("thinke.") || k.startsWith("thinke_"))
+          .forEach((k) => localStorage.removeItem(k));
+        localStorage.setItem(RESET_KEY, "1");
+        setItems([]);
+        setUserName("");
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
       setItems(getLocalItem(STORAGE_KEYS.TASKS, []));
     } finally {
       setItemsHydrated(true);
