@@ -2,6 +2,8 @@
 'use client';
 import DashboardNotes, { type NoteEntry } from '@/components/DashboardNotes';
 import React, { useEffect, useMemo, useState , useRef} from 'react';
+import OnboardingModal from "@/components/OnboardingModal";
+import { STORAGE_KEYS, getLocalItem, setLocalItem } from "@/lib/localStore";
 type Assignment = { id: string; title: string; course_name?: string | null; url?: string | null; due_at?: string | null; source?: string | null; status?: string | null; completed_at?: string | null; external_uid?: string | null; };
 type StatusFilter = 'ALL' | 'PENDING' | 'OVERDUE' | 'FINISHED';
 const ARCHIVE_STORAGE_KEY = 'thinke.archivedCourses'; const TRASH_KEY = 'thinke_recently_deleted_v1'; const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;const norm = (c?: string | null) => (c ?? '').trim() || 'Uncategorized';
@@ -25,6 +27,18 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
     }
   }, []);
   const [items, setItems] = useState<Assignment[]>([]);
+  const [itemsHydrated, setItemsHydrated] = useState(false);
+  useEffect(() => {
+    try {
+      setItems(getLocalItem(STORAGE_KEYS.TASKS, []));
+    } finally {
+      setItemsHydrated(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (!itemsHydrated) return;
+    setLocalItem(STORAGE_KEYS.TASKS, items);
+  }, [items, itemsHydrated]);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(0);
   const [archived, setArchived] = useState<string[]>([]);
@@ -41,15 +55,26 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
   
   useEffect(() => { try { const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY); if (raw) setArchived(JSON.parse(raw)); } catch {} finally { setHydrated(true); } }, []);
   useEffect(() => { if (hydrated) try { localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(archived)); } catch {} }, [archived, hydrated]);
-  useEffect(() => { try { const raw = localStorage.getItem(TRASH_KEY); if (!raw) return; const parsed = JSON.parse(raw); if (!Array.isArray(parsed)) return; const now = Date.now(); const expired = parsed.filter((x: any) => now - x.deletedAt >= FIFTEEN_DAYS_MS); const valid = parsed.filter((x: any) => now - x.deletedAt < FIFTEEN_DAYS_MS); setTrash(valid); localStorage.setItem(TRASH_KEY, JSON.stringify(valid)); expired.forEach((x: any) => { if (x.kind === 'task' && Array.isArray(x.assignments)) x.assignments.forEach((a: any) => fetch(`/api/assignments?id=${encodeURIComponent(a.id)}`, { method: 'DELETE' }).catch(() => null)); }); } catch {} }, []);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(TRASH_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      const now = Date.now();
+      const valid = parsed.filter((x: any) => now - x.deletedAt < FIFTEEN_DAYS_MS);
+      setTrash(valid);
+      localStorage.setItem(TRASH_KEY, JSON.stringify(valid));
+    } catch {}
+  }, []);
   const saveTrash = (next: typeof trash) => { setTrash(next); try { localStorage.setItem(TRASH_KEY, JSON.stringify(next)); } catch {} };  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [status, setStatus] = useState<StatusFilter>('ALL');
   const [course, setCourse] = useState('ALL');
 const [archivedView, setArchivedView] = useState(false); const [trashView, setTrashView] = useState(false); const [trash, setTrash] = useState<Array<{ id: string; kind: 'task' | 'note'; name: string; deletedAt: number; assignments?: Assignment[]; entries?: NoteEntry[] }>>([]);
   const [addOpen, setAddOpen] = useState(false);
   
-  const load = async () => { setLoading(true); try { const r = await fetch('/api/assignments', { cache: 'no-store' }); const d = await r.json(); setItems(Array.isArray(d) ? d : d.assignments ?? []); } finally { setLoading(false); } };
-  useEffect(() => { let active = true; (async () => { setLoading(true); try { const r = await fetch('/api/assignments', { cache: 'no-store' }); const d = await r.json(); if (active) setItems(Array.isArray(d) ? d : d.assignments ?? []); } finally { if (active) setLoading(false); } })(); return () => { active = false; }; }, []);
+  const load = async () => { setLoading(true); try { const r = await Promise.resolve({ ok: true, json: async () => ({ assignments: [] }) }); const d = await r.json(); setItems(Array.isArray(d) ? d : (Array.isArray((d as any)?.assignments) ? (d as any).assignments : [])); } finally { setLoading(false); } };
+  useEffect(() => { let active = true; (async () => { setLoading(true); try { const r = await Promise.resolve({ ok: true, json: async () => ({ assignments: [] }) }); const d = await r.json(); if (active) setItems(Array.isArray(d) ? d : (Array.isArray((d as any)?.assignments) ? (d as any).assignments : [])); } finally { if (active) setLoading(false); } })(); return () => { active = false; }; }, []);
     const [title, setTitle] = useState('');
   const [cName, setCName] = useState('');
   const [url, setUrl] = useState('');
@@ -57,10 +82,20 @@ const [archivedView, setArchivedView] = useState(false); const [trashView, setTr
   const [busy, setBusy] = useState(false);
   const [customCourse, setCustomCourse] = useState(false);
   const [isActive, setIsActive] = useState(true);
-  const [userName] = useState('christian');
+  const [userName, setUserName] = useState('');
+  const [nameHydrated, setNameHydrated] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEYS.USER_NAME) ?? "";
+      if (saved) setUserName(saved);
+    } finally {
+      setNameHydrated(true);
+    }
+  }, []);
+  const handleOnboardingComplete = (name: string) => { window.localStorage.setItem(STORAGE_KEYS.USER_NAME, name); setUserName(name); };
   useEffect(() => { const sync = () => setIsActive(document.visibilityState === 'visible' && document.hasFocus()); sync(); window.addEventListener('focus', sync); window.addEventListener('blur', sync); document.addEventListener('visibilitychange', sync); return () => { window.removeEventListener('focus', sync); window.removeEventListener('blur', sync); document.removeEventListener('visibilitychange', sync); }; }, []);
-  const toggleDone = async (i: Assignment) => { const n = !isDone(i); setItems((p) => p.map((r) => (r.id === i.id ? { ...r, status: n ? 'FINISHED' : 'PENDING', completed_at: n ? new Date().toISOString() : null } : r))); await fetch('/api/assignments', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: i.id, status: n ? 'FINISHED' : 'PENDING', completed_at: n ? new Date().toISOString() : null }) }); };
-  const del = async (id: string) => { setItems((p) => p.filter((r) => r.id !== id)); await fetch(`/api/assignments?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); };
+  const toggleDone = async (i: Assignment) => { const n = !isDone(i); setItems((p) => p.map((r) => (r.id === i.id ? { ...r, status: n ? 'FINISHED' : 'PENDING', completed_at: n ? new Date().toISOString() : null } : r))); await Promise.resolve({ ok: true, json: async () => ({ assignments: [] }) }); };
+  const del = async (id: string) => { setItems((p) => p.filter((r) => r.id !== id)); await Promise.resolve({ ok: true, json: async () => ({ assignments: [] }) }); };
   const toggleArch = (c: string) => setArchived((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
   const moveTaskFolderToTrash = (c: string) => {
     if (!window.confirm(`Move folder "${c}" to Recently Deleted? It will be permanently deleted after 15 days.`)) return;
@@ -96,7 +131,7 @@ const [archivedView, setArchivedView] = useState(false); const [trashView, setTr
     if (!item) return;
     if (!window.confirm(`Permanently delete "${item.name}"? This cannot be undone.`)) return;
     if (item.kind === 'task' && item.assignments) {
-      await Promise.all(item.assignments.map((a) => fetch(`/api/assignments?id=${encodeURIComponent(a.id)}`, { method: 'DELETE' }).catch(() => null)));
+      await Promise.all(item.assignments.map((a) => Promise.resolve()));
     }
     saveTrash(trash.filter((x) => x.id !== id));
   };  const folders = useMemo(() => { const m = new Map<string, Assignment[]>(); for (const i of items) { const c = norm(i.course_name); m.set(c, [...(m.get(c) ?? []), i]); } return [...m.entries()].map(([c, list]) => ({ course: c, items: list, over: list.filter((i) => isOverdue(i, nowMs)), fin: list.filter(isDone), pend: list.filter((i) => !isDone(i) && !isOverdue(i, nowMs)) })).sort((a, b) => a.course.localeCompare(b.course)); }, [items, nowMs]);
@@ -200,7 +235,8 @@ const [archivedView, setArchivedView] = useState(false); const [trashView, setTr
       )
       )}      </main>
       </div>
-      {addOpen && <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4"><form onSubmit={async (e) => { e.preventDefault(); if (!title.trim()) return; setBusy(true); const s = guessCourse(cName, folders.map((x) => x.course)); await fetch('/api/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), course_name: (s || cName).trim() || null, url: url.trim() || null, due_at: due ? new Date(due).toISOString() : null, source: 'manual' }) }); setTitle(''); setCName(''); setUrl(''); setDue(''); setCustomCourse(false); setAddOpen(false); setBusy(false); await load(); }} className="w-full max-w-md space-y-3 rounded-3xl bg-white p-6 shadow-xl"><h2 className="text-base font-semibold">Add Pending Work</h2><input required placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><select value={customCourse ? "__CUSTOM__" : cName} onChange={(e) => { if (e.target.value === "__CUSTOM__") { setCustomCourse(true); setCName(""); } else { setCustomCourse(false); setCName(e.target.value); } }} className="w-full rounded-xl border px-3 py-2 text-sm bg-white"><option value="">Select existing course folder</option>{Array.from(new Set(folders.map((x) => x.course.trim().toUpperCase()))).map((code) => (<option key={code} value={code}>{code}</option>))}<option value="__CUSTOM__">+ Add new course folder...</option></select>{customCourse && <input required placeholder="New course code (e.g. INTE-201)" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" />}<input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><div className="flex justify-end gap-2"><button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border px-3 py-2 text-xs">Cancel</button><button disabled={busy} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white">Save</button></div></form></div>}
+      {nameHydrated && !userName && <OnboardingModal onComplete={handleOnboardingComplete} />}
+      {addOpen && <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4"><form onSubmit={async (e) => { e.preventDefault(); if (!title.trim()) return; setBusy(true); const s = guessCourse(cName, folders.map((x) => x.course)); await Promise.resolve({ ok: true, json: async () => ({ assignments: [] }) }); setTitle(''); setCName(''); setUrl(''); setDue(''); setCustomCourse(false); setAddOpen(false); setBusy(false); await load(); }} className="w-full max-w-md space-y-3 rounded-3xl bg-white p-6 shadow-xl"><h2 className="text-base font-semibold">Add Pending Work</h2><input required placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><select value={customCourse ? "__CUSTOM__" : cName} onChange={(e) => { if (e.target.value === "__CUSTOM__") { setCustomCourse(true); setCName(""); } else { setCustomCourse(false); setCName(e.target.value); } }} className="w-full rounded-xl border px-3 py-2 text-sm bg-white"><option value="">Select existing course folder</option>{Array.from(new Set(folders.map((x) => x.course.trim().toUpperCase()))).map((code) => (<option key={code} value={code}>{code}</option>))}<option value="__CUSTOM__">+ Add new course folder...</option></select>{customCourse && <input required placeholder="New course code (e.g. INTE-201)" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" />}<input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" /><div className="flex justify-end gap-2"><button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border px-3 py-2 text-xs">Cancel</button><button disabled={busy} className="rounded-xl bg-[#f48fb1] px-4 py-2 text-xs font-semibold text-white">Save</button></div></form></div>}
           </div>
   );
 }
