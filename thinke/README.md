@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
+  <img src="./public/thinke-logo.webp" alt="Thinke Mascot Logo" width="110" />
+  <h1>Thinke</h1>
+  <p><strong>Your personal study buddy for tasks, deadlines, and folder-based notes.</strong></p>
 
-## Getting Started
+  <p>
+    <img src="https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js" alt="Next.js" />
+    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
+    <img src="https://img.shields.io/badge/Supabase-Postgres-3ECF8E?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
+    <img src="https://img.shields.io/badge/Deployed_on-Vercel-000000?style=flat-square&logo=vercel" alt="Vercel" />
+  </p>
 
-First, run the development server:
+  <p>
+    <a href="#-features">Features</a> •
+    <a href="#-tech-stack">Tech Stack</a> •
+    <a href="#-getting-started">Getting Started</a> •
+    <a href="#-api-endpoints">API Endpoints</a> •
+    <a href="#-project-structure">Project Structure</a>
+  </p>
+</div>
 
+---
+
+## Overview
+
+**Thinke** is a personal productivity web app designed to keep coursework, deadlines, and quick notes organized in one place. Tasks are grouped automatically by subject folder with live status tracking (**Pending**, **Overdue**, **Finished**), while notes live alongside them in collapsible, course-linked folders. Deleted folders are safely routed to a **Recently Deleted** trash view with a 15-day recovery window.
+
+---
+
+## ✨ Features
+
+- **Subject-Based Task Folders** — Automatically groups assignments by course code with per-folder counts for overdue, pending, and finished items.
+- **Live Status Tracking** — Filter between `Dashboard`, `Pending`, `Overdue`, and `Finished` views with status-aware mascot states.
+- **Calendar & Sync Support** — Works alongside external `.ics` calendar feeds and Google sync routes for importing upcoming deadlines.
+- **Notes Folders** — Create, maximize, minimize, and organize course notes (including a `GENERAL` folder) with instant local persistence.
+- **Persistent Archive** — Tuck completed course folders away into **Archived** without losing their tasks (`localStorage` backed).
+- **15-Day Recently Deleted Recovery** — Moving a task or note folder to **Recently Deleted** keeps it recoverable for 15 days before permanent deletion, with manual **Restore** and **Delete Forever** controls.
+- **Responsive Drawer Navigation** — Clean sidebar navigation across desktop and mobile viewports.
+
+---
+
+## 🛠 Tech Stack
+
+- **Framework:** [Next.js](https://nextjs.org/) (App Router, Turbopack)
+- **Language:** TypeScript & React
+- **Styling:** Tailwind CSS
+- **Database:** [Supabase](https://supabase.com/) (PostgreSQL)
+- **Client Persistence:** `localStorage` (archives, note entries, 15-day trash)
+- **Hosting:** [Vercel](https://vercel.com/)
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+- Node.js (LTS recommended)
+- A Supabase project with the `public.assignments` table
+
+### 1. Clone the Repository
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+git clone [https://github.com/Christian-Olano/Thinke.git](https://github.com/Christian-Olano/Thinke.git)
+cd Thinke
