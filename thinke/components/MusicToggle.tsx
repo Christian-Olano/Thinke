@@ -9,8 +9,10 @@ const DEFAULT_VOLUME = 0.22;
 export default function MusicToggle() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
+  const manualPauseRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
+  const volumeRef = useRef(DEFAULT_VOLUME);
 
   const clearFade = () => {
     if (fadeTimerRef.current !== null) {
@@ -39,25 +41,63 @@ export default function MusicToggle() {
 
   useEffect(() => {
     let savedVolume = DEFAULT_VOLUME;
+    let wantsMusic = true;
+
     try {
-      const raw = localStorage.getItem(VOLUME_KEY);
-      if (raw !== null) {
-        const parsed = Number(raw);
+      const rawVol = localStorage.getItem(VOLUME_KEY);
+      if (rawVol !== null) {
+        const parsed = Number(rawVol);
         if (!Number.isNaN(parsed) && parsed >= 0.05 && parsed <= 0.6) {
           savedVolume = parsed;
         }
       }
+      if (localStorage.getItem(ENABLED_KEY) === "0") {
+        wantsMusic = false;
+      }
     } catch {}
 
     setVolume(savedVolume);
+    volumeRef.current = savedVolume;
+    manualPauseRef.current = !wantsMusic;
 
     const audio = new Audio("/audio/thinke-lofi.mp3");
     audio.loop = true;
+    audio.preload = "auto";
+    audio.muted = true; // Allowed to autoplay muted
     audio.volume = 0;
-    audio.preload = "none";
     audioRef.current = audio;
 
+    const cleanupUnlock = () => {
+      window.removeEventListener("pointerdown", unmuteOnGesture);
+      window.removeEventListener("keydown", unmuteOnGesture);
+    };
+
+    const unmuteOnGesture = async () => {
+      if (manualPauseRef.current || !audioRef.current) return;
+      try {
+        audio.muted = false;
+        audio.volume = 0.02;
+        if (audio.paused) {
+          await audio.play();
+        }
+        setPlaying(true);
+        fadeTo(audio, volumeRef.current, 650);
+        cleanupUnlock();
+      } catch {
+        setPlaying(false);
+      }
+    };
+
+    if (wantsMusic) {
+      // Start muted immediately so the track is buffered and rolling
+      void audio.play().catch(() => {});
+      // Unmute and fade in on the very first tap or keypress
+      window.addEventListener("pointerdown", unmuteOnGesture, { passive: true });
+      window.addEventListener("keydown", unmuteOnGesture, { passive: true });
+    }
+
     return () => {
+      cleanupUnlock();
       clearFade();
       audio.pause();
       audioRef.current = null;
@@ -69,13 +109,16 @@ export default function MusicToggle() {
     if (!audio) return;
 
     if (playing) {
+      manualPauseRef.current = true;
       setPlaying(false);
       try {
         localStorage.setItem(ENABLED_KEY, "0");
       } catch {}
       fadeTo(audio, 0, 350);
     } else {
+      manualPauseRef.current = false;
       try {
+        audio.muted = false;
         audio.volume = 0.02;
         await audio.play();
         setPlaying(true);
@@ -91,11 +134,13 @@ export default function MusicToggle() {
 
   const handleVolumeChange = (nextVolume: number) => {
     setVolume(nextVolume);
+    volumeRef.current = nextVolume;
     try {
       localStorage.setItem(VOLUME_KEY, String(nextVolume));
     } catch {}
     if (audioRef.current && playing) {
       clearFade();
+      audioRef.current.muted = false;
       audioRef.current.volume = nextVolume;
     }
   };
