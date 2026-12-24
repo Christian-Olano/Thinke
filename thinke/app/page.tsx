@@ -19,6 +19,11 @@ const fmtDue = (d?: string | null) => d && !Number.isNaN(new Date(d).getTime()) 
   }
   return null;
 }export default function Home() {
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }, []);
   const [items, setItems] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(0);
