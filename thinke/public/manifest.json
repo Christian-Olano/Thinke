@@ -1,0 +1,18 @@
+{
+  "name": "Thinke",
+  "short_name": "Thinke",
+  "description": "Your personal study buddy for tasks, deadlines, and notes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fdf2f4",
+  "theme_color": "#f48fb1",
+ "id": "/",
+  "icons": [
+    {
+      "src": "/thinke-logo.webp",
+      "sizes": "1024x1024",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}
