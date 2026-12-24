@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
   <img src="./thinke/public/thinke-logo.webp" alt="Thinke Mascot Logo" width="110" />
   <h1>Thinke</h1>
   <p><strong>Your personal study buddy for tasks, deadlines, and folder-based notes.</strong></p>
@@ -12,10 +12,10 @@
   </p>
 
   <p>
-    <a href="#-features">Features</a> â€¢
-    <a href="#-tech-stack">Tech Stack</a> â€¢
-    <a href="#-getting-started">Getting Started</a> â€¢
-    <a href="#-api-endpoints">API Endpoints</a> â€¢
+    <a href="#-features">Features</a> •
+    <a href="#-tech-stack">Tech Stack</a> •
+    <a href="#-getting-started">Getting Started</a> •
+    <a href="#-api-endpoints">API Endpoints</a> •
     <a href="#-project-structure">Project Structure</a>
   </p>
 </div>
@@ -28,19 +28,19 @@
 
 ---
 
-## âœ¨ Features
+## ✨ Features
 
-- **Subject-Based Task Folders** â€” Automatically groups assignments by course code with per-folder counts for overdue, pending, and finished items.
-- **Live Status Tracking** â€” Filter between `Dashboard`, `Pending`, `Overdue`, and `Finished` views with status-aware mascot states.
-- **Calendar & Sync Support** â€” Works alongside external `.ics` calendar feeds and Google sync routes for importing upcoming deadlines.
-- **Notes Folders** â€” Create, maximize, minimize, and organize course notes (including a `GENERAL` folder) with instant local persistence.
-- **Persistent Archive** â€” Tuck completed course folders away into **Archived** without losing their tasks (`localStorage` backed).
-- **15-Day Recently Deleted Recovery** â€” Moving a task or note folder to **Recently Deleted** keeps it recoverable for 15 days before permanent deletion, with manual **Restore** and **Delete Forever** controls.
-- **Responsive Drawer Navigation** â€” Clean sidebar navigation across desktop and mobile viewports.
+- **Subject-Based Task Folders** — Automatically groups assignments by course code with per-folder counts for overdue, pending, and finished items.
+- **Live Status Tracking** — Filter between `Dashboard`, `Pending`, `Overdue`, and `Finished` views with status-aware mascot states.
+- **Calendar & Sync Support** — Works alongside external `.ics` calendar feeds and Google sync routes for importing upcoming deadlines.
+- **Notes Folders** — Create, maximize, minimize, and organize course notes (including a `GENERAL` folder) with instant local persistence.
+- **Persistent Archive** — Tuck completed course folders away into **Archived** without losing their tasks (`localStorage` backed).
+- **15-Day Recently Deleted Recovery** — Moving a task or note folder to **Recently Deleted** keeps it recoverable for 15 days before permanent deletion, with manual **Restore** and **Delete Forever** controls.
+- **Responsive Drawer Navigation** — Clean sidebar navigation across desktop and mobile viewports.
 
 ---
 
-## ðŸ›  Tech Stack
+## 🛠 Tech Stack
 
 - **Framework:** [Next.js](https://nextjs.org/) (App Router, Turbopack)
 - **Language:** TypeScript & React
@@ -51,7 +51,7 @@
 
 ---
 
-## ðŸš€ Getting Started
+## 🚀 Getting Started
 
 ### Prerequisites
 - Node.js (LTS recommended)
